@@ -49,7 +49,7 @@ fn account() -> Account {
 #[test]
 fn connections_are_read_as_kept() {
     let kept = json!([
-        { "bank": "A Bank", "session_id": "s1", "valid_until": "2027-06-01T10:00:00+00:00", "accounts": [
+        { "bank": "A Bank", "session_id": "s1", "valid_until": "2030-01-01T10:00:00+00:00", "accounts": [
             { "uid": "acc-1", "name": "Current", "iban": "NL00BANK0000000001" },
             { "uid": "acc-2", "name": "", "iban": "NL00BANK0000000002" },
             { "name": "no id" },
@@ -58,7 +58,7 @@ fn connections_are_read_as_kept() {
     ]);
     let all = read_sessions(&kept.to_string()).unwrap();
     assert_eq!(all.len(), 2);
-    assert_eq!((all[0].bank.as_str(), all[0].valid_until.as_str()), ("A Bank", "2027-06-01"));
+    assert_eq!((all[0].bank.as_str(), all[0].valid_until.as_str()), ("A Bank", "2030-01-01"));
     assert_eq!(
         all[0].accounts,
         [
