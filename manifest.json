@@ -1,0 +1,48 @@
+{
+  "id": "bank-enablebanking",
+  "name": "Bank accounts",
+  "version": "0.1.0",
+  "about": "Brings in the booked transactions and the balances of your bank accounts, read-only, through Enable Banking. Needs your own Enable Banking application.",
+  "runs": true,
+  "writes": ["transaction", "balance"],
+  "hosts": ["api.enablebanking.com:443"],
+  "memory_mb": 64,
+  "settings": [
+    {
+      "name": "app_id",
+      "label": "Application id",
+      "secret": true,
+      "help": "Free for your own accounts. Sign in at enablebanking.com, open Applications in the Control Panel, and add a Production application with a key generated in the browser. The id is shown there.",
+      "link": "https://enablebanking.com/sign-in"
+    },
+    {
+      "name": "private_key",
+      "label": "Application key",
+      "secret": true,
+      "help": "The whole text of the .pem file your browser saved when you made the application."
+    },
+    {
+      "name": "sessions",
+      "label": "Bank connections",
+      "secret": true,
+      "help": "The banks you connected, as Enable Banking gave them. Connecting a bank from the app is not built yet; this is filled when your connections are moved from another Sprite."
+    },
+    { "name": "first_days", "label": "Days of history to bring in the first time", "default": "90" }
+  ],
+  "check": "check",
+  "leaves": "Your application id goes to Enable Banking with each request, which asks your banks for your accounts' transactions and balances.",
+  "actions": [
+    {
+      "name": "refresh",
+      "about": "Ask the banks now for new transactions and balances, instead of waiting for the daily look. Banks allow only a few such reads a day.",
+      "approval": "never",
+      "input": { "type": "object", "properties": {} }
+    },
+    {
+      "name": "status",
+      "about": "Which banks are connected, until when each connection lasts, the day transactions are complete up to, and how many reads are left today.",
+      "approval": "never",
+      "input": { "type": "object", "properties": {} }
+    }
+  ]
+}

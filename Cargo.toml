@@ -1,0 +1,30 @@
+[package]
+name = "sprite-connector-bank-enablebanking"
+version = "0.1.0"
+edition = "2024"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+rsa = { version = "0.9", default-features = false, features = ["std", "pem", "sha2"] }
+serde_json = "1"
+
+[dev-dependencies]
+rand = "0.8"
+
+# The part that talks to the box is built for WebAssembly only; reading
+# what the bank service answers is plain Rust and is tested natively.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wit-bindgen = { version = "0.64", features = ["async"] }
+wasip3 = "0.11"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"
