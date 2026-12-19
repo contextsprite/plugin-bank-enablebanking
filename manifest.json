@@ -1,10 +1,10 @@
 {
   "id": "bank-enablebanking",
   "name": "Bank accounts",
-  "version": "0.1.0",
-  "about": "Brings in the booked transactions and the balances of your bank accounts, read-only, through Enable Banking. Needs your own Enable Banking application.",
+  "version": "0.2.0",
+  "about": "Brings in the transactions and the balances of your bank accounts, read-only, through Enable Banking: what is booked, and what the bank has only reserved so far. Needs your own Enable Banking application.",
   "runs": true,
-  "writes": ["transaction", "balance"],
+  "writes": ["transaction", "reserved_transaction", "balance"],
   "hosts": ["api.enablebanking.com:443"],
   "memory_mb": 64,
   "settings": [

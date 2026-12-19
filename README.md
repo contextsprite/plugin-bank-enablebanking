@@ -1,6 +1,6 @@
 # Bank accounts, a ContextSprite plugin
 
-Brings in the booked transactions and the balances of a person's bank
+Brings in the transactions, booked and reserved, and the balances of a person's bank
 accounts, read-only, through [Enable Banking](https://enablebanking.com),
 a licensed account-information service that is free for one's own
 accounts. Transactions come in as `transaction` items (day, amount with
@@ -25,12 +25,15 @@ the connections are moved in from another program that made them.
 - Each request is signed inside the plugin with the application's key.
   The key is kept on the box, encrypted with the person's key.
 - Banks may allow only four reads a day while the person is not there, so
-  it reads once a day, early in the morning (UTC), and `refresh` counts
-  against the same four.
+  it reads three times a day (05:00, 11:00 and 17:00 UTC), and `refresh`
+  counts against the same four.
 - Each read asks again for the last few days, since a payment a bank had
-  only reserved is booked later under the earlier day. Reserved payments
-  are left out until they are booked: their reference and amount can
-  still change.
+  only reserved is booked later under the earlier day.
+- A payment the bank has only reserved is not a `transaction` yet: its
+  reference and amount can still change. It is brought in as a
+  `reserved_transaction`, a kind that holds what is reserved now: once the
+  bank books it or lets it go, it is gone from there, so nothing is
+  counted twice.
 - A transaction is known by its account and the bank's own reference, so
   asking again never makes a second copy.
 

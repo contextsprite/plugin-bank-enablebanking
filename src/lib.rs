@@ -21,6 +21,18 @@ mod plugin;
 /// Banks may allow only this many reads a day, of each kind, while the
 /// person is not there to approve.
 pub const READS_A_DAY: u64 = 4;
+/// How often a day the plugin looks by itself: one read of the four is
+/// left for the person's own "refresh".
+pub const LOOKS_A_DAY: i64 = 3;
+/// How far apart those looks are, in hours.
+pub const LOOK_GAP_HOURS: i64 = 6;
+
+/// Which of the day's looks an hour (UTC) belongs to, with the first at
+/// `first_hour`; none before it.
+pub fn look_of(hour: i64, first_hour: i64) -> Option<i64> {
+    (hour >= first_hour).then(|| ((hour - first_hour) / LOOK_GAP_HOURS).min(LOOKS_A_DAY - 1))
+}
+
 /// Each look asks again for the last few days: a payment the bank had
 /// only reserved is booked a day or two later, under the earlier day.
 pub const LOOK_BACK_DAYS: u64 = 3;

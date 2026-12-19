@@ -11,8 +11,9 @@ struct Connector;
 export!(Connector);
 
 const BASE: &str = "https://api.enablebanking.com";
-/// The banks are asked once a day, from this hour (UTC) on.
-const DAILY_HOUR: i64 = 3;
+/// The banks are asked three times a day: at this hour (UTC), and six and
+/// twelve hours after it.
+const DAILY_HOUR: i64 = 5;
 /// How often the plugin looks whether the day's read is due.
 const LOOK_EVERY_MS: u64 = 30 * 60_000;
 
@@ -87,8 +88,9 @@ async fn get(path: &str, params: &[(&str, String)], account: bool) -> Result<Val
     }
 }
 
-/// Bring in one account's booked transactions from a day on. Returns how many.
-async fn account_transactions(bank: &str, account: &Account, from: &str) -> Result<usize, String> {
+/// Bring in one account's booked transactions from a day on. Returns how
+/// many, and the payments the bank has only reserved so far.
+async fn account_transactions(bank: &str, account: &Account, from: &str) -> Result<(usize, Vec<items::Item>), String> {
     let mut all = Vec::new();
     let mut next: Option<String> = None;
     for _ in 0..50 {
@@ -103,27 +105,27 @@ async fn account_transactions(bank: &str, account: &Account, from: &str) -> Resu
             break;
         }
     }
-    // A reserved payment is left for the day the bank books it: until then
-    // its reference and amount may change, and it would be counted twice.
-    let booked: Vec<items::Item> = all
-        .iter()
-        .filter(|t| !t.pending)
-        .map(|t| {
-            let (title, text, fields) = transaction_item(t, bank, account);
-            items::Item {
-                id: t.id.clone(),
-                at: noon(&t.day),
-                title,
-                text,
-                json: fields.to_string(),
-            }
-        })
-        .collect();
+    // A reserved payment is not a transaction yet: its reference and
+    // amount may change, and kept as one it would be counted twice once the
+    // bank books it. It is brought in as a kind of its own, which holds
+    // what is reserved now and nothing else.
+    let item = |t: &crate::Transaction| {
+        let (title, text, fields) = transaction_item(t, bank, account);
+        items::Item {
+            id: t.id.clone(),
+            at: noon(&t.day),
+            title,
+            text,
+            json: fields.to_string(),
+        }
+    };
+    let booked: Vec<items::Item> = all.iter().filter(|t| !t.pending).map(item).collect();
+    let reserved: Vec<items::Item> = all.iter().filter(|t| t.pending).map(item).collect();
     let count = booked.len();
     for part in booked.chunks(200) {
         items::put("transaction".to_string(), part.to_vec()).await?;
     }
-    Ok(count)
+    Ok((count, reserved))
 }
 
 /// Ask every bank for transactions and, if a read is left, balances.
@@ -143,12 +145,14 @@ async fn read_banks(today: &str) -> Result<Value, String> {
     state::set("reads", &reads.to_string());
 
     let (mut count, mut accounts, mut errors) = (0, 0, Vec::new());
+    let mut reserved: Vec<items::Item> = Vec::new();
     for session in &sessions {
         for account in &session.accounts {
             match account_transactions(&session.bank, account, &from).await {
-                Ok(n) => {
+                Ok((n, held)) => {
                     count += n;
                     accounts += 1;
+                    reserved.extend(held);
                 }
                 Err(e) => errors.push(format!("{} {}: {e}", session.bank, account.label)),
             }
@@ -160,6 +164,17 @@ async fn read_banks(today: &str) -> Result<Value, String> {
     // Yesterday is complete once every account answered.
     if errors.is_empty() {
         state::set("covered_until", &crate::days_before(today, 1));
+    }
+    // What is reserved now. One that was booked or let go since the last
+    // look goes away, but only when every account answered: an account
+    // that did not answer keeps what it had.
+    let held = reserved.len();
+    let ids: Vec<String> = reserved.iter().map(|r| r.id.clone()).collect();
+    for part in reserved.chunks(200) {
+        items::put("reserved_transaction".to_string(), part.to_vec()).await?;
+    }
+    if errors.is_empty() {
+        items::keep("reserved_transaction".to_string(), ids).await?;
     }
 
     let mut balances = 0;
@@ -200,9 +215,9 @@ async fn read_banks(today: &str) -> Result<Value, String> {
     }
     log::write(
         Level::Info,
-        &format!("{count} booked transactions since {from} from {accounts} accounts, {balances} balances"),
+        &format!("{count} booked transactions since {from} and {held} reserved from {accounts} accounts, {balances} balances"),
     );
-    Ok(json!({ "transactions": count, "since": from, "accounts": accounts, "balances": balances, "problems": errors }))
+    Ok(json!({ "transactions": count, "reserved": held, "since": from, "accounts": accounts, "balances": balances, "problems": errors }))
 }
 
 fn status(today: &str) -> Result<Value, String> {
@@ -220,7 +235,8 @@ fn status(today: &str) -> Result<Value, String> {
 }
 
 impl Guest for Connector {
-    /// Once a day, from the early morning on, ask the banks for what is new.
+    /// Three times a day, from the early morning on, ask the banks for what
+    /// is new: reserved payments show up the day they are made.
     async fn run() -> Result<(), String> {
         // Tests set these to look sooner and to stop after a few looks.
         let rounds = number("rounds", 0);
@@ -229,9 +245,13 @@ impl Guest for Connector {
         loop {
             let at = now();
             let today = day_of(at);
-            let due = state::get("asked_on").as_deref() != Some(today.as_str()) && (at % 86_400) / 3600 >= number("daily_hour", DAILY_HOUR as u64) as i64;
-            if due {
+            let look = crate::look_of((at % 86_400) / 3600, number("daily_hour", DAILY_HOUR as u64) as i64).map(|n| format!("{today}#{n}"));
+            let due = look.as_ref().is_some_and(|look| state::get("asked_look").as_ref() != Some(look))
+                // The person's own refreshes may have used the day's reads up.
+                && reads_left(&kept("reads"), &today, "transactions") > 0;
+            if let (true, Some(look)) = (due, look) {
                 // Marked first: a bank that refuses is not asked again every half hour.
+                state::set("asked_look", &look);
                 state::set("asked_on", &today);
                 read_banks(&today).await?;
             }

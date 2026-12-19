@@ -145,3 +145,12 @@ fn the_banks_are_asked_from_a_few_days_back_and_only_so_often() {
     assert_eq!(reads_left(&reads, "2026-11-04", "transactions"), 4);
     assert_eq!(count_read(&reads, "2026-11-04", "balances"), json!({ "day": "2026-11-04", "balances": 1 }));
 }
+
+#[test]
+fn the_banks_are_asked_three_times_a_day() {
+    assert_eq!(look_of(4, 5), None);
+    assert_eq!(
+        (look_of(5, 5), look_of(10, 5), look_of(11, 5), look_of(17, 5), look_of(23, 5)),
+        (Some(0), Some(0), Some(1), Some(2), Some(2))
+    );
+}
